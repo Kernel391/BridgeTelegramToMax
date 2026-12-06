@@ -1,7 +1,6 @@
 using BridgeTelegramToMax.Configuration;
 using BridgeTelegramToMax.MaxConnector;
 using BridgeTelegramToMax.MaxConnector.Entities.Common;
-using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
@@ -17,11 +16,12 @@ namespace BridgeTelegramToMax.Bridge;
 public sealed class TelegramMediaSender(
     MaxClient maxClient,
     ITelegramBotClient bot,
-    IOptions<TelegramConfig> config,
+    TelegramConfig config,
+    Connection connection,
     ILogger<TelegramMediaSender> logger)
 {
-    private readonly long _groupChatId = config.Value.GroupChatId!.Value;
-    private readonly long _maxUploadBytes = config.Value.MaxUploadMegabytes * 1024L * 1024L;
+    private readonly long _groupChatId = connection.GroupChatId;
+    private readonly long _maxUploadBytes = config.MaxUploadMegabytes * 1024L * 1024L;
 
     /// <summary>
     /// True для вложений, которые уходят в Telegram отдельным сообщением (фото, видео, голосовое, файл, контакт). Остальные
@@ -646,12 +646,12 @@ public sealed class TelegramMediaSender(
         string url,
         CancellationToken cancellationToken)
     {
-        logger.LogWarning("{What} ({SizeMb:F1} МБ) больше лимита {LimitMb} МБ, отправляю ссылку", what, size / 1048576.0, config.Value.MaxUploadMegabytes);
+        logger.LogWarning("{What} ({SizeMb:F1} МБ) больше лимита {LimitMb} МБ, отправляю ссылку", what, size / 1048576.0, config.MaxUploadMegabytes);
         return SendNoticeAsync(
             topicId,
             caption,
             replyTo,
-            $"📦 {EscapeHtml(what)} ({size / 1048576.0:F1} МБ) больше лимита бота ({config.Value.MaxUploadMegabytes} МБ). Ссылка на файл в MAX:",
+            $"📦 {EscapeHtml(what)} ({size / 1048576.0:F1} МБ) больше лимита бота ({config.MaxUploadMegabytes} МБ). Ссылка на файл в MAX:",
             url,
             cancellationToken);
     }

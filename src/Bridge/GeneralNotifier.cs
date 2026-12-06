@@ -1,16 +1,15 @@
 using System.Threading.Channels;
 using BridgeTelegramToMax.Configuration;
-using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Types.Enums;
 
 namespace BridgeTelegramToMax.Bridge;
 
 /// <summary>
-/// Пишет служебные сообщения (обрыв связи с MAX, ошибки пересылки) в тему General группы: туда, где нет чатов MAX.
+/// Пишет служебные сообщения (обрыв связи с MAX, ошибки пересылки) в тему General группы.
 /// Одинаковые сообщения не чаще раза в минуту, чтобы повторяющаяся ошибка не засыпала группу.
 /// </summary>
-public sealed class GeneralNotifier(ITelegramBotClient bot, IOptions<TelegramConfig> config, ILogger<GeneralNotifier> logger)
+public sealed class GeneralNotifier(ITelegramBotClient bot, Connection connection, ILogger<GeneralNotifier> logger)
 {
     private static readonly TimeSpan RepeatInterval = TimeSpan.FromMinutes(1);
 
@@ -64,9 +63,8 @@ public sealed class GeneralNotifier(ITelegramBotClient bot, IOptions<TelegramCon
     {
         try
         {
-            // Без message_thread_id сообщение попадает в тему General.
             await TelegramMediaSender.WithRetryAsync(
-                () => bot.SendMessage(config.Value.GroupChatId!.Value, html, ParseMode.Html, cancellationToken: cancellationToken),
+                () => bot.SendMessage(connection.GroupChatId, html, ParseMode.Html, cancellationToken: cancellationToken),
                 cancellationToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)

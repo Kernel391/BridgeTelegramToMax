@@ -1,7 +1,6 @@
 using BridgeTelegramToMax.Configuration;
 using BridgeTelegramToMax.MaxConnector;
 using BridgeTelegramToMax.MaxConnector.Entities.Common;
-using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Exceptions;
 using Telegram.Bot.Types;
@@ -20,7 +19,7 @@ public sealed class MaxToTelegramForwarder(
     ITelegramBotClient bot,
     TelegramMediaSender telegramMediaSender,
     TopicStore topicStore,
-    IOptions<TelegramConfig> config,
+    Connection connection,
     ILogger<MaxToTelegramForwarder> logger)
 {
     private const int MaxMessageTextLength = 3800;
@@ -28,7 +27,7 @@ public sealed class MaxToTelegramForwarder(
     private const int MaxQuotePreviewLength = 300;
     private const int MaxTopicTitleLength = 128;
 
-    private readonly long _groupChatId = config.Value.GroupChatId!.Value;
+    private readonly long _groupChatId = connection.GroupChatId;
 
     private readonly Dictionary<long, MaxChat> _maxChatCache = new();
     private readonly Dictionary<long, string> _maxUserNameCache = new();

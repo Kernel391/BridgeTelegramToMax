@@ -1,12 +1,10 @@
 using System.Text.Json;
-using BridgeTelegramToMax.Configuration;
-using Microsoft.Extensions.Options;
 
 namespace BridgeTelegramToMax.Bridge;
 
 /// <summary>
 /// Соответствие чатов MAX и темам Telegram, последнее пересланное сообщение каждого чата и соответствие сообщений
-/// MAX и Telegram. Темы и курсоры хранятся в JSON-файле (<see cref="TelegramConfig.StatePath"/>): без него после
+/// MAX и Telegram. Темы и курсоры хранятся в JSON-файле: без него после
 /// перезапуска мост создавал бы новые темы и пересылал бы последние сообщения заново. Соответствие сообщений нужно,
 /// чтобы ответ в Telegram стал ответом в MAX, правка в MAX правкой в Telegram, а уже виденное сообщение не пересылалось
 /// повторно. В памяти оно хранится для последних 20 000 сообщений, а в файле recent-messages.json рядом с файлом
@@ -35,10 +33,10 @@ public sealed class TopicStore
     private readonly Dictionary<(long ChatId, long MessageId), int> _telegramMessageByMaxMessage = [];
     private readonly Queue<int> _rememberedTelegramMessages = new();
 
-    public TopicStore(IOptions<TelegramConfig> config, ILogger<TopicStore> logger)
+    public TopicStore(string directory, ILogger<TopicStore> logger)
     {
-        _statePath = config.Value.StatePath;
-        _recentMessagesPath = Path.Combine(Path.GetDirectoryName(_statePath) ?? "", "recent-messages.json");
+        _statePath = Path.Combine(directory, "topics.json");
+        _recentMessagesPath = Path.Combine(directory, "recent-messages.json");
         _logger = logger;
         _topicsByChat = LoadTopics();
         LoadRecentMessages();

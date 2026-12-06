@@ -9,7 +9,6 @@ using BridgeTelegramToMax.MaxConnector.Entities.Notifications;
 using BridgeTelegramToMax.MaxConnector.Entities.Requests;
 using BridgeTelegramToMax.MaxConnector.Entities.Responses;
 using BridgeTelegramToMax.MaxConnector.Exceptions;
-using Microsoft.Extensions.Options;
 
 namespace BridgeTelegramToMax.MaxConnector;
 
@@ -26,6 +25,7 @@ public sealed class MaxClient
     private static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(15);
 
     private readonly MaxConfig _config;
+    private readonly Connection _connection;
     private readonly ILogger<MaxClient> _logger;
     private readonly HttpClient _httpClient = new() { Timeout = TimeSpan.FromMinutes(10) };
 
@@ -53,9 +53,10 @@ public sealed class MaxClient
     private List<MaxMessage>? _heldLiveMessages; // живые сообщения, ждущие окончания загрузки пропущенных
     private bool _recentMessagesLoaded;
 
-    public MaxClient(IOptions<MaxConfig> config, ILogger<MaxClient> logger)
+    public MaxClient(MaxConfig config, Connection connection, ILogger<MaxClient> logger)
     {
-        _config = config.Value;
+        _config = config;
+        _connection = connection;
         _logger = logger;
 
         _httpClient.DefaultRequestHeaders.UserAgent.ParseAdd(_config.UserAgent);
@@ -207,7 +208,7 @@ public sealed class MaxClient
     private async Task HandshakeAsync(CancellationToken cancellationToken)
     {
         var body = new HandshakeRequest(
-            DeviceId: _config.DeviceId,
+            DeviceId: _connection.DeviceId,
             UserAgent: new UserAgentInfo(
                 DeviceType: "WEB",
                 PushDeviceType: "WEBPUSH",
@@ -229,7 +230,7 @@ public sealed class MaxClient
     private async Task<LoginResponse> LoginAsync(CancellationToken cancellationToken)
     {
         var body = new LoginRequest(
-            Token: _config.Token,
+            Token: _connection.Token,
             ChatsCount: 40,
             Interactive: true,
             ChatsSync: -1,

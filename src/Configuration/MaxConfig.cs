@@ -6,18 +6,6 @@ public class MaxConfig
 {
     public const string SectionName = "MaxConfig";
 
-    /// <summary>
-    /// Токен сессии (значение __oneme_auth). Даёт полный доступ к аккаунту.
-    /// </summary>
-    [Required]
-    public string Token { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Идентификатор устройства (значение __oneme_device_id).
-    /// </summary>
-    [Required]
-    public string DeviceId { get; set; } = string.Empty;
-
     public string WebSocketUrl { get; set; } = "wss://api.oneme.ru/websocket";
 
     /// <summary>

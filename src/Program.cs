@@ -1,6 +1,5 @@
 using BridgeTelegramToMax.Bridge;
 using BridgeTelegramToMax.Configuration;
-using BridgeTelegramToMax.MaxConnector;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
 
@@ -23,12 +22,6 @@ builder.Services.AddSingleton<ITelegramBotClient>(services =>
     return new TelegramBotClient(botOptions, new HttpClient { Timeout = TimeSpan.FromMinutes(30) });
 });
 
-builder.Services.AddSingleton<MaxClient>();
-builder.Services.AddSingleton<TopicStore>();
-builder.Services.AddSingleton<GeneralNotifier>();
-builder.Services.AddSingleton<TelegramMediaSender>();
-builder.Services.AddSingleton<MaxToTelegramForwarder>();
-builder.Services.AddSingleton<TelegramToMaxHandler>();
 builder.Services.AddHostedService<BridgeService>();
 
 builder.Services.AddLogging(logging =>

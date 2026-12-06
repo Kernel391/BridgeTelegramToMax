@@ -1,7 +1,6 @@
 using BridgeTelegramToMax.Configuration;
 using BridgeTelegramToMax.MaxConnector;
 using BridgeTelegramToMax.MaxConnector.Entities.Common;
-using Microsoft.Extensions.Options;
 using Telegram.Bot;
 using Telegram.Bot.Types;
 
@@ -10,7 +9,6 @@ namespace BridgeTelegramToMax.Bridge;
 public sealed class TelegramToMaxHandler(
     MaxClient maxClient,
     TopicStore topics,
-    IOptions<TelegramConfig> config,
     ILogger<TelegramToMaxHandler> logger)
 {
     // Сообщение, написанное давно (пока бот был выключен), в MAX не отправляем: оно было бы неожиданным.
@@ -23,8 +21,6 @@ public sealed class TelegramToMaxHandler(
     // Столько бот может скачать из Telegram (лимит Bot API).
     private const long MaxDownloadBytes = 20 * 1024 * 1024;
 
-    private readonly long _groupChatId = config.Value.GroupChatId!.Value;
-
     private readonly Dictionary<string, List<Message>> _pendingAlbums = new();
     private readonly object _pendingAlbumsLock = new();
 
@@ -34,33 +30,13 @@ public sealed class TelegramToMaxHandler(
     /// </summary>
     private sealed record TelegramAttachment(string FileId, long? Size, string FileName, string ContentType, bool IsPhoto);
 
-    public async Task HandleUpdateAsync(ITelegramBotClient bot, Update update, CancellationToken cancellationToken)
+    public async Task HandleMessageAsync(ITelegramBotClient bot, Message message, CancellationToken cancellationToken)
     {
-        if (update.Message is not { } message)
+        if (message.MessageThreadId is not { } topicId
+            || message.From is not { IsBot: false }
+            || topics.FindChatByTopic(topicId) is not { } maxChatId)
         {
             return;
-        }
-
-        if (message.Chat.Id != _groupChatId)
-        {
-            // Подсказка тем, кто ищет ID группы для настройки.
-            logger.LogWarning(
-                "Сообщение из чата {ChatId} («{Title}»): мост работает только с группой {GroupChatId}",
-                message.Chat.Id,
-                message.Chat.Title,
-                _groupChatId);
-            return;
-        }
-
-        // Сообщения вне тем (General) и служебные сообщения о темах нас не интересуют.
-        if (message.MessageThreadId is not { } topicId || message.From is not { IsBot: false })
-        {
-            return;
-        }
-
-        if (topics.FindChatByTopic(topicId) is not { } maxChatId)
-        {
-            return; // тема, которую создали не мы
         }
 
         var hasAttachment = GetAttachment(message) is not null;
