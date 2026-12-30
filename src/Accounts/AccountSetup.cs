@@ -13,6 +13,9 @@ namespace BridgeTelegramToMax.Accounts;
 /// </summary>
 public sealed class AccountSetup(ITelegramBotClient bot, AccountBridges bridges, IEnumerable<IMessenger> messengers, ILogger<AccountSetup> logger)
 {
+    // Кнопка «Ничего не менять». Остальные кнопки присылают ID мессенджера.
+    private const string KeepButton = "keep";
+
     private sealed record UnfinishedSetup(long AdminId, IMessenger? Messenger, IReadOnlyList<string> Answers);
 
     private readonly ConcurrentDictionary<long, UnfinishedSetup> _setupByGroup = new();
@@ -30,27 +33,28 @@ public sealed class AccountSetup(ITelegramBotClient bot, AccountBridges bridges,
 
         _setupByGroup[command.Chat.Id] = new UnfinishedSetup(command.From!.Id, Messenger: null, Answers: []);
 
-        var buttons = messengers.Select(messenger => new[] { InlineKeyboardButton.WithCallbackData(messenger.Name, messenger.Id) });
+        var buttons = messengers.Select(messenger => InlineKeyboardButton.WithCallbackData(messenger.Name, messenger.Id)).ToList();
+        var question = "Какой мессенджер подключить к этой группе?";
+        if (bridges.Find(command.Chat.Id) is { } bridge)
+        {
+            question = $"К этой группе уже подключён {bridge.Messenger.Name}. Чтобы войти заново или заменить аккаунт, выберите мессенджер.";
+            buttons.Add(InlineKeyboardButton.WithCallbackData("Ничего не менять", KeepButton));
+        }
+
         await bot.SendMessage(
             command.Chat,
-            "Какой мессенджер подключить к этой группе?",
-            replyMarkup: new InlineKeyboardMarkup(buttons),
+            question,
+            replyMarkup: new InlineKeyboardMarkup(buttons.Select(button => new[] { button })),
             cancellationToken: cancellationToken);
     }
 
     /// <summary>
-    /// Нажата кнопка с мессенджером: задаёт первый вопрос.
+    /// Нажата кнопка под вопросом о мессенджере.
     /// </summary>
-    public async Task ChooseMessengerAsync(CallbackQuery click, CancellationToken cancellationToken)
+    public async Task HandleClickAsync(CallbackQuery click, CancellationToken cancellationToken)
     {
-        var messenger = messengers.FirstOrDefault(messenger => messenger.Id == click.Data);
-        if (click.Message is not { } buttons || messenger is null)
-        {
-            await bot.AnswerCallbackQuery(click.Id, cancellationToken: cancellationToken);
-            return;
-        }
-
-        var setup = _setupByGroup.GetValueOrDefault(buttons.Chat.Id);
+        var group = click.Message!.Chat;
+        var setup = _setupByGroup.GetValueOrDefault(group.Id);
         var refusal = setup switch
         {
             null => "Настройка уже завершена или устарела. Отправьте /start ещё раз.",
@@ -64,15 +68,17 @@ public sealed class AccountSetup(ITelegramBotClient bot, AccountBridges bridges,
             return;
         }
 
-        _setupByGroup[buttons.Chat.Id] = setup! with { Messenger = messenger };
-
-        // Новый текст без клавиатуры убирает кнопки.
-        await bot.EditMessageText(
-            buttons.Chat,
-            buttons.MessageId,
-            $"Подключение аккаунта {messenger.Name} к этой группе.",
-            cancellationToken: cancellationToken);
-        await SayAsync(buttons.Chat, messenger.SetupQuestions[0].Text, cancellationToken);
+        if (click.Data == KeepButton)
+        {
+            _setupByGroup.TryRemove(group.Id, out _);
+            await ReplaceButtonsAsync(click.Message, "Всё осталось как было.", cancellationToken);
+        }
+        else if (messengers.FirstOrDefault(messenger => messenger.Id == click.Data) is { } messenger)
+        {
+            _setupByGroup[group.Id] = setup! with { Messenger = messenger };
+            await ReplaceButtonsAsync(click.Message, $"Подключение аккаунта {messenger.Name} к этой группе.", cancellationToken);
+            await SayAsync(group, messenger.SetupQuestions[0].Text, cancellationToken);
+        }
     }
 
     /// <summary>
@@ -171,6 +177,10 @@ public sealed class AccountSetup(ITelegramBotClient bot, AccountBridges bridges,
         {
         }
     }
+
+    // Новый текст без клавиатуры убирает кнопки.
+    private Task ReplaceButtonsAsync(Message message, string text, CancellationToken cancellationToken)
+        => bot.EditMessageText(message.Chat, message.MessageId, text, cancellationToken: cancellationToken);
 
     private Task SayAsync(Chat group, string text, CancellationToken cancellationToken)
         => bot.SendMessage(group, text, cancellationToken: cancellationToken);

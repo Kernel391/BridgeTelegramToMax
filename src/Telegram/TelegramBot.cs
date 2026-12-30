@@ -46,9 +46,9 @@ public sealed class TelegramBot(ITelegramBotClient bot, AccountBridges bridges, 
 
     private async Task PassUpdateOnAsync(Update update, CancellationToken cancellationToken)
     {
-        if (update.CallbackQuery is { } click)
+        if (update.CallbackQuery is { Message: not null } click)
         {
-            await setup.ChooseMessengerAsync(click, cancellationToken);
+            await setup.HandleClickAsync(click, cancellationToken);
             return;
         }
 
