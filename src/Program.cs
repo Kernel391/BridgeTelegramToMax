@@ -1,34 +1,38 @@
-using BridgeTelegramToMax.Bridge;
+using BridgeTelegramToMax.Accounts;
 using BridgeTelegramToMax.Configuration;
+using BridgeTelegramToMax.Max;
+using BridgeTelegramToMax.Messengers;
+using BridgeTelegramToMax.Telegram;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
 
 var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
 
-builder.Services.AddOptions<MaxConfig>()
-    .Bind(builder.Configuration.GetSection(MaxConfig.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-builder.Services.AddOptions<TelegramConfig>()
-    .Bind(builder.Configuration.GetSection(TelegramConfig.SectionName))
-    .ValidateDataAnnotations()
-    .ValidateOnStart();
-
-builder.Services.AddSingleton<ITelegramBotClient>(services =>
+// Журнал: каждая запись в одну строку, со временем и контекстом (какая группа, какой чат).
+builder.Logging.ClearProviders();
+builder.Logging.AddSimpleConsole(options =>
 {
-    var config = services.GetRequiredService<IOptions<TelegramConfig>>().Value;
-    var botOptions = new TelegramBotClientOptions(config.ApiToken);
-    return new TelegramBotClient(botOptions, new HttpClient { Timeout = TimeSpan.FromMinutes(30) });
+    options.SingleLine = true;
+    options.TimestampFormat = "yyyy-MM-dd HH:mm:ss ";
+    options.IncludeScopes = true;
 });
 
-builder.Services.AddHostedService<BridgeService>();
+services.AddOptions<TelegramConfig>().BindConfiguration(TelegramConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
+services.AddOptions<MaxConfig>().BindConfiguration(MaxConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
 
-builder.Services.AddLogging(logging =>
+services.AddSingleton<ITelegramBotClient>(provider =>
 {
-    logging.ClearProviders();
-    logging.AddConsole();
+    var config = provider.GetRequiredService<IOptions<TelegramConfig>>().Value;
+    var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) }; // большие видео загружаются долго
+    return new TelegramBotClient(config.ApiToken, http);
 });
 
-var app = builder.Build();
-await app.RunAsync();
+// Мессенджеры, которые предлагает команда /start.
+services.AddSingleton<IMessenger, MaxMessenger>();
+
+services.AddSingleton<AccountBridges>();
+services.AddSingleton<AccountSetup>();
+services.AddHostedService<TelegramBot>();
+
+await builder.Build().RunAsync();

@@ -1,4 +1,4 @@
-﻿using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations;
 
 namespace BridgeTelegramToMax.Configuration;
 
@@ -9,7 +9,7 @@ public class MaxConfig
     public string WebSocketUrl { get; set; } = "wss://api.oneme.ru/websocket";
 
     /// <summary>
-    /// Версия веб-клиента.
+    /// Версия веб-клиента MAX, за которую себя выдаёт мост.
     /// </summary>
     public string AppVersion { get; set; } = "26.11.3";
 
@@ -23,16 +23,13 @@ public class MaxConfig
     public int ReconnectDelaySeconds { get; set; } = 5;
 
     /// <summary>
-    /// Сколько последних сообщений (из всех чатов вместе) выдать при первом входе после запуска приложения.
-    /// 0: не загружать. Курсор хранится только в памяти, поэтому после каждого запуска эти сообщения
-    /// приходят снова.
+    /// Сколько последних сообщений из всех чатов вместе показать после запуска моста. 0: не показывать.
     /// </summary>
     [Range(0, 100)]
     public int InitialMessageCount { get; set; } = 20;
 
     /// <summary>
-    /// Сколько секунд ждать, пока сервер MAX обработает загруженный файл, прежде чем отправлять сообщение с ним.
-    /// Если уведомление не пришло за это время, файл не отправляется и бот сообщает об ошибке.
+    /// Сколько секунд ждать, пока MAX обработает загруженный файл. Без этого отправить его нельзя.
     /// </summary>
     [Range(1, 600)]
     public int FileProcessingTimeoutSeconds { get; set; } = 60;
