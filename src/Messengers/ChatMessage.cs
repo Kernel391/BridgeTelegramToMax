@@ -16,24 +16,26 @@ public sealed record ChatMessage
 
     public long? SenderId { get; init; }
 
-    /// <summary>
-    /// Сообщение написал владелец аккаунта.
-    /// </summary>
-    public bool IsOwn { get; init; }
+    public DateTimeOffset SentAt { get; init; }
 
     /// <summary>
     /// Сообщение отправил сам мост.
     /// </summary>
     public bool IsSentByBridge { get; init; }
 
+    /// <summary>
+    /// Служебное сообщение: кто-то вошёл в чат, сменил его название. Такие не пересылаются.
+    /// </summary>
+    public bool IsService { get; init; }
+
     public string Text { get; init; } = "";
 
     public IReadOnlyList<ChatAttachment> Attachments { get; init; } = [];
 
     /// <summary>
-    /// На какое сообщение это отвечает или какое пересылает.
+    /// На какое сообщение это отвечает и какие пересылает.
     /// </summary>
-    public ChatQuote? Quote { get; init; }
+    public IReadOnlyList<ChatQuote> Quotes { get; init; } = [];
 }
 
 public enum ChatMessageStatus
@@ -52,6 +54,3 @@ public enum ChatQuoteKind
     Reply,
     Forward,
 }
-
-/// <param name="IsDirect">Личный чат с одним собеседником.</param>
-public sealed record ChatInfo(long Id, string? Title, bool IsDirect);

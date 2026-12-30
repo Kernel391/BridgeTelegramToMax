@@ -22,7 +22,7 @@ public sealed class AttachmentsToTelegram(TelegramGroup group, IMessengerClient 
     private sealed record Download(ChatAttachment Attachment, TemporaryFile? File = null, string? Problem = null);
 
     public static bool CanSend(ChatAttachment attachment)
-        => attachment.Kind is not (ChatAttachmentKind.Sticker or ChatAttachmentKind.Other);
+        => attachment.Kind is not (ChatAttachmentKind.NameOnly or ChatAttachmentKind.Other);
 
     public static bool CanHaveCaption(ChatAttachment attachment)
         => attachment.Kind is not (ChatAttachmentKind.RoundVideo or ChatAttachmentKind.Contact);
@@ -105,7 +105,7 @@ public sealed class AttachmentsToTelegram(TelegramGroup group, IMessengerClient 
         {
             if (await attachment.GetUrlAsync(cancellationToken) is not { } url)
             {
-                return new Download(attachment, Problem: $"⚠️ {Html.Escape(attachment.Label!)}: {client.Name} не выдал ссылку на файл");
+                return new Download(attachment, Problem: DescribeFailure(attachment, $"{client.Name} не выдал ссылку на файл"));
             }
 
             if (IsTooLarge(attachment.Size))
@@ -132,7 +132,7 @@ public sealed class AttachmentsToTelegram(TelegramGroup group, IMessengerClient 
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested)
         {
             logger.LogError(ex, "Не удалось скачать вложение ({Attachment})", attachment.Label);
-            return new Download(attachment, Problem: DescribeFailure(attachment, ex));
+            return new Download(attachment, Problem: DescribeFailure(attachment, ex.Message));
         }
     }
 
@@ -187,7 +187,7 @@ public sealed class AttachmentsToTelegram(TelegramGroup group, IMessengerClient 
         catch (Exception ex) when (!cancellationToken.IsCancellationRequested && !ex.IsTopicMissing() && !ex.IsReplyTargetMissing())
         {
             logger.LogError(ex, "Не удалось переслать вложение ({Attachment})", attachment.Label);
-            return await SendProblemAsync(DescribeFailure(attachment, ex), options, cancellationToken);
+            return await SendProblemAsync(DescribeFailure(attachment, ex.Message), options, cancellationToken);
         }
     }
 
@@ -282,6 +282,10 @@ public sealed class AttachmentsToTelegram(TelegramGroup group, IMessengerClient 
         => $"📦 {Html.Escape(attachment.Label!)} ({size / BytesInMegabyte:F1} МБ) больше лимита бота ({maxMegabytes} МБ). "
            + $"Ссылка на файл в {client.Name}:\n\n{Html.Escape(url)}";
 
-    private static string DescribeFailure(ChatAttachment attachment, Exception ex)
-        => $"⚠️ Не удалось переслать вложение ({Html.Escape(attachment.Label!)}): {Html.Escape(ex.Message)}";
+    // Если вложение можно посмотреть в мессенджере, даём ссылку на эту страницу.
+    private static string DescribeFailure(ChatAttachment attachment, string reason)
+    {
+        var page = attachment.WebPage is null ? "" : $"\n\n{Html.Escape(attachment.WebPage)}";
+        return $"⚠️ Не удалось переслать вложение ({Html.Escape(attachment.Label!)}): {Html.Escape(reason)}{page}";
+    }
 }

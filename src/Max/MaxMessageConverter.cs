@@ -20,11 +20,11 @@ internal sealed class MaxMessageConverter(MaxClient client)
             _ => ChatMessageStatus.Unknown,
         },
         SenderId = message.SenderId,
-        IsOwn = message.SenderId is not null && message.SenderId == client.OwnUserId,
+        SentAt = DateTimeOffset.FromUnixTimeMilliseconds(message.SentAtMs ?? 0),
         IsSentByBridge = client.IsSentByBridge(message),
         Text = message.Text ?? "",
         Attachments = (message.Attachments ?? []).Select(attachment => ConvertAttachment(message, attachment)).ToList(),
-        Quote = ConvertQuote(message),
+        Quotes = ConvertQuote(message) is { } quote ? [quote] : [],
     };
 
     private ChatQuote? ConvertQuote(MaxMessage message)
@@ -52,10 +52,10 @@ internal sealed class MaxMessageConverter(MaxClient client)
             MaxAttachment.Audio => ChatAttachmentKind.Voice,
             MaxAttachment.File => ChatAttachmentKind.File,
             MaxAttachment.Contact => ChatAttachmentKind.Contact,
-            MaxAttachment.Sticker => ChatAttachmentKind.Sticker,
+            MaxAttachment.Sticker => ChatAttachmentKind.NameOnly,
             _ => ChatAttachmentKind.Other,
         },
-        Name = attachment.Name,
+        Name = attachment.Type == MaxAttachment.Sticker ? "Стикер" : attachment.Name,
         Size = attachment.Size,
         Duration = attachment.DurationMs is { } milliseconds ? TimeSpan.FromMilliseconds(milliseconds) : null,
         Width = attachment.Width,

@@ -19,15 +19,6 @@ public class MaxConfig
     [Range(1, 300)]
     public int PingIntervalSeconds { get; set; } = 30;
 
-    [Range(1, 300)]
-    public int ReconnectDelaySeconds { get; set; } = 5;
-
-    /// <summary>
-    /// Сколько последних сообщений из всех чатов вместе показать после запуска моста. 0: не показывать.
-    /// </summary>
-    [Range(0, 100)]
-    public int InitialMessageCount { get; set; } = 20;
-
     /// <summary>
     /// Сколько секунд ждать, пока MAX обработает загруженный файл. Без этого отправить его нельзя.
     /// </summary>

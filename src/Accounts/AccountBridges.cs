@@ -14,13 +14,14 @@ namespace BridgeTelegramToMax.Accounts;
 public sealed class AccountBridges(
     ITelegramBotClient bot,
     IEnumerable<IMessenger> messengers,
-    IOptions<TelegramConfig> config,
+    IOptions<TelegramConfig> telegramConfig,
+    IOptions<BridgeConfig> bridgeConfig,
     ILoggerFactory loggerFactory)
 {
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(30);
 
     private readonly ILogger _logger = loggerFactory.CreateLogger<AccountBridges>();
-    private readonly string _accountsFile = Path.Combine(config.Value.StatePath, "accounts.json");
+    private readonly string _accountsFile = Path.Combine(telegramConfig.Value.StatePath, "accounts.json");
     private readonly ConcurrentDictionary<long, AccountBridge> _bridgeByGroup = new();
     private readonly Lock _saveLock = new();
 
@@ -47,7 +48,8 @@ public sealed class AccountBridges(
     /// </summary>
     public async Task<string?> ConnectAsync(Account account, IMessenger messenger)
     {
-        _bridgeByGroup.TryRemove(account.GroupId, out var previous);
+        // Пока новый вход не удался, прежний аккаунт остаётся в списке: иначе он пропал бы из файла.
+        var previous = Find(account.GroupId);
         if (previous is not null)
         {
             await previous.StopAsync();
@@ -81,7 +83,7 @@ public sealed class AccountBridges(
 
     private AccountBridge Start(Account account, IMessenger messenger)
     {
-        var bridge = new AccountBridge(account, messenger, bot, config.Value, loggerFactory);
+        var bridge = new AccountBridge(account, messenger, bot, telegramConfig.Value, bridgeConfig.Value, Save, loggerFactory);
         bridge.Start();
         return bridge;
     }

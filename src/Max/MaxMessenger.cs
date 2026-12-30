@@ -8,7 +8,7 @@ namespace BridgeTelegramToMax.Max;
 /// <summary>
 /// Подключение аккаунта MAX: вход по токену и ID устройства из браузера.
 /// </summary>
-public sealed class MaxMessenger(IOptions<MaxConfig> config, ILoggerFactory loggerFactory) : IMessenger
+public sealed class MaxMessenger(IOptions<MaxConfig> config, IOptions<BridgeConfig> bridgeConfig, ILoggerFactory loggerFactory) : IMessenger
 {
     public string Id => "max";
 
@@ -22,6 +22,6 @@ public sealed class MaxMessenger(IOptions<MaxConfig> config, ILoggerFactory logg
         new("DeviceId", "Теперь отправьте значение ключа __oneme_device_id."),
     ];
 
-    public IMessengerClient CreateClient(Account account)
-        => new MaxClient(Name, account.Credentials["Token"], account.Credentials["DeviceId"], config.Value, loggerFactory);
+    public IMessengerClient CreateClient(Account account, Action saveAccount)
+        => new MaxClient(Name, account.Credentials["Token"], account.Credentials["DeviceId"], config.Value, bridgeConfig.Value, loggerFactory);
 }

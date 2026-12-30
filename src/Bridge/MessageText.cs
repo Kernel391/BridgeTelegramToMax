@@ -4,86 +4,121 @@ using BridgeTelegramToMax.Telegram;
 namespace BridgeTelegramToMax.Bridge;
 
 /// <summary>
-/// Текст сообщения для Telegram: имя автора, сам текст и цитата.
+/// Текст сообщения для Telegram: имя автора, сам текст, вложения, которые нельзя переслать, и цитаты.
 /// </summary>
 /// <param name="Parts">Готовый HTML. Обычно это одно сообщение, но длинный текст делится на несколько.</param>
 /// <param name="FitsCaption">Текст достаточно короткий, чтобы стать подписью к вложению.</param>
 public sealed record MessageText(IReadOnlyList<string> Parts, bool FitsCaption)
 {
-    // Telegram разрешает 4096 знаков в сообщении, но мы оставляем запас.
-    private const int MaxPartLength = 3800;
+    private const int MaxPartLength = 4096;
+    private const int MaxTextPieceLength = 3800; // короче всего сообщения, чтобы в него поместилось и имя автора
     private const int MaxCaptionLength = 1024;
     private const int MaxQuoteLength = 300;
 
+    private const string OwnMark = "🟢";
+    private const string OthersMark = "🔵";
+    private const string UnknownAuthor = "Неизвестный";
+
+    /// <summary>
+    /// Кусок текста, который нельзя делить. Length: длина без разметки, потому что Telegram ограничивает именно её.
+    /// </summary>
+    private sealed record Block(string Html, int Length);
+
     /// <param name="isTelegramReply">Telegram сам покажет сообщение, на которое это отвечает, и цитата не нужна.</param>
+    /// <param name="showTime">Подписать временем отправки.</param>
     public static async Task<MessageText> CreateAsync(
         ChatMessage message,
         ChatNames names,
         bool isTelegramReply,
+        bool showTime,
         CancellationToken cancellationToken)
     {
-        // В личном чате имя собеседника уже есть в названии темы, поэтому подписываем только свои сообщения.
-        var chat = await names.FindChatAsync(message.ChatId, cancellationToken);
-        var needsAuthor = message.IsOwn || chat is not { IsDirect: true };
-        var author = needsAuthor ? await names.FindSenderAsync(message, cancellationToken) : null;
-        var authorHtml = string.IsNullOrEmpty(author) ? "" : $"<b>{Html.Escape(author)}</b>";
+        var blocks = new List<Block> { await CreateHeaderAsync(message, names, showTime, cancellationToken) };
+        blocks.AddRange(SplitText(message.Text).Select(text => new Block(Html.Escape(text), text.Length)));
+        blocks.AddRange(message.Attachments.Where(attachment => !AttachmentsToTelegram.CanSend(attachment)).Select(DescribeUnsent).OfType<Block>());
 
-        var isShownByTelegram = isTelegramReply && message.Quote?.Kind == ChatQuoteKind.Reply;
-        var (quoteTitle, quoteText) = isShownByTelegram ? ("", "") : await DescribeQuoteAsync(message.Quote, names, cancellationToken);
-        var quoteHtml = quoteTitle == "" ? "" : $"<blockquote><b>{Html.Escape(quoteTitle)}</b>\n{Html.Escape(quoteText)}</blockquote>";
-
-        // Вложения, которые нельзя переслать (например, стикер), обозначаем словом.
-        var unsentLabels = message.Attachments
-            .Where(attachment => !AttachmentsToTelegram.CanSend(attachment) && attachment.Label is not null)
-            .Select(attachment => $"<i>[{Html.Escape(attachment.Label!)}]</i>");
-        var unsentHtml = string.Join("\n", unsentLabels);
-
-        // Ограничения Telegram относятся к тексту без разметки.
-        var length = (author?.Length ?? 0) + message.Text.Length + unsentHtml.Length + quoteTitle.Length + quoteText.Length;
-        var parts = length <= MaxPartLength
-            ? [JoinLines(authorHtml, Html.Escape(message.Text), unsentHtml, quoteHtml)]
-            : SplitLongText(message.Text, authorHtml, JoinLines(unsentHtml, quoteHtml));
-        parts.RemoveAll(string.IsNullOrEmpty);
-        return new MessageText(parts, FitsCaption: parts.Count == 1 && length <= MaxCaptionLength);
-    }
-
-    private static async Task<(string Title, string Text)> DescribeQuoteAsync(ChatQuote? quote, ChatNames names, CancellationToken cancellationToken)
-    {
-        if (quote is null)
+        foreach (var quote in message.Quotes.Where(quote => !(isTelegramReply && quote.Kind == ChatQuoteKind.Reply)))
         {
-            return ("", "");
+            blocks.Add(await DescribeQuoteAsync(quote, names, cancellationToken));
         }
 
-        var author = await names.FindSenderAsync(quote.Message, cancellationToken);
+        var parts = JoinIntoParts(blocks);
+        return new MessageText(parts.Select(part => part.Html).ToList(), FitsCaption: parts is [{ Length: <= MaxCaptionLength }]);
+    }
+
+    // Кто написал и, если нужно, когда. Все сообщения отправляет бот, поэтому свои и чужие отличаем цветной меткой.
+    private static async Task<Block> CreateHeaderAsync(ChatMessage message, ChatNames names, bool showTime, CancellationToken cancellationToken)
+    {
+        var mark = names.IsOwn(message) ? OwnMark : OthersMark;
+        var author = await names.FindSenderAsync(message, cancellationToken) ?? UnknownAuthor;
+        var time = showTime ? message.SentAt.ToLocalTime().ToString("dd.MM.yyyy HH:mm") : "";
+        var timeHtml = showTime ? $" <i>{time}</i>" : "";
+        return new Block($"{mark} <b>{Html.Escape(author)}</b>{timeHtml}", mark.Length + author.Length + time.Length + 2);
+    }
+
+    private static List<string> SplitText(string text)
+    {
+        var pieces = new List<string>();
+        while (text.Length > MaxTextPieceLength)
+        {
+            // Стараемся резать по пробелу или переводу строки, но не ближе середины.
+            var space = text.LastIndexOfAny(['\n', ' '], MaxTextPieceLength - 1, MaxTextPieceLength / 2);
+            var pieceLength = space > 0 ? space + 1 : MaxTextPieceLength;
+            pieces.Add(text[..pieceLength]);
+            text = text[pieceLength..];
+        }
+
+        if (text != "")
+        {
+            pieces.Add(text);
+        }
+
+        return pieces;
+    }
+
+    // Возвращает null для вложений, о которых сообщать незачем.
+    private static Block? DescribeUnsent(ChatAttachment attachment) => attachment switch
+    {
+        { Label: null } => null,
+        { Label: var label, WebPage: null } => new Block($"<i>[{Html.Escape(label)}]</i>", label.Length + 2),
+        { Label: var label, WebPage: var page } => new Block($"🔗 <a href=\"{Html.Escape(page)}\">{Html.Escape(label)}</a>", label.Length + 3),
+    };
+
+    private static async Task<Block> DescribeQuoteAsync(ChatQuote quote, ChatNames names, CancellationToken cancellationToken)
+    {
+        var author = await names.FindSenderAsync(quote.Message, cancellationToken) ?? UnknownAuthor;
         var chat = quote.ChatName is null ? "" : $" ({quote.ChatName})";
         var title = quote.Kind == ChatQuoteKind.Forward
-            ? $"↪ Переслано от {author ?? "неизвестного"}{chat}"
-            : $"↩ {author ?? "Неизвестный"}";
+            ? $"↪ Переслано: {author}{chat}"
+            : $"↩ {author}";
 
         var text = !string.IsNullOrWhiteSpace(quote.Message.Text)
             ? quote.Message.Text
             : string.Join(", ", quote.Message.Attachments.Select(attachment => attachment.Label).OfType<string>());
-        return (title, text.Length > MaxQuoteLength ? text[..(MaxQuoteLength - 1)] + "…" : text);
-    }
-
-    // Имя автора остаётся в первом сообщении, а цитата уходит последним.
-    private static List<string> SplitLongText(string text, string authorHtml, string lastPart)
-    {
-        var parts = new List<string>();
-        while (text.Length > MaxPartLength)
+        if (text.Length > MaxQuoteLength)
         {
-            // Стараемся резать по пробелу или переводу строки, но не ближе середины.
-            var space = text.LastIndexOfAny(['\n', ' '], MaxPartLength - 1, MaxPartLength / 2);
-            var partLength = space > 0 ? space + 1 : MaxPartLength;
-            parts.Add(Html.Escape(text[..partLength]));
-            text = text[partLength..];
+            text = text[..(MaxQuoteLength - 1)] + "…";
         }
 
-        parts.Add(Html.Escape(text));
-        parts[0] = JoinLines(authorHtml, parts[0]);
-        parts.Add(lastPart);
-        return parts;
+        return new Block($"<blockquote><b>{Html.Escape(title)}</b>\n{Html.Escape(text)}</blockquote>", title.Length + text.Length);
     }
 
-    private static string JoinLines(params string[] lines) => string.Join("\n", lines.Where(line => line != ""));
+    // Складывает куски в сообщения: в каждое столько, сколько помещается.
+    private static List<Block> JoinIntoParts(List<Block> blocks)
+    {
+        var parts = new List<Block>();
+        foreach (var block in blocks)
+        {
+            if (parts.LastOrDefault() is { } last && last.Length + 1 + block.Length <= MaxPartLength)
+            {
+                parts[^1] = new Block($"{last.Html}\n{block.Html}", last.Length + 1 + block.Length);
+            }
+            else
+            {
+                parts.Add(block);
+            }
+        }
+
+        return parts;
+    }
 }

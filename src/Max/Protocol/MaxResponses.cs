@@ -13,8 +13,8 @@ internal sealed record ChatWithLastMessage(long Id, MaxMessage? LastMessage);
 
 internal sealed record ChatsResponse(List<MaxChat>? Chats);
 
-/// <param name="Type">DIALOG (личный чат, у него нет названия), CHAT или CHANNEL.</param>
-internal sealed record MaxChat(long Id, string? Type, string? Title);
+/// <param name="Title">У личного чата названия нет.</param>
+internal sealed record MaxChat(string? Title);
 
 internal sealed record ContactsResponse(List<MaxContact>? Contacts);
 

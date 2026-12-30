@@ -6,6 +6,8 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UserSecretsId>ebcc383b-5678-4e82-ad61-82e4a8dd0b44</UserSecretsId>
     <DockerDefaultTargetOS>Linux</DockerDefaultTargetOS>
+    <!-- В state лежат токены подключённых аккаунтов: в сборку они попадать не должны. -->
+    <DefaultItemExcludes>$(DefaultItemExcludes);state/**</DefaultItemExcludes>
   </PropertyGroup>
 
   <ItemGroup>

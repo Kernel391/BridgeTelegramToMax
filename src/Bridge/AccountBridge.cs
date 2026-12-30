@@ -16,6 +16,7 @@ public sealed class AccountBridge
     private const int ForwardAttempts = 3;
 
     private readonly IMessengerClient _client;
+    private readonly ConnectionKeeper _connectionKeeper;
     private readonly GeneralTopic _general;
     private readonly MessagesToTelegram _toTelegram;
     private readonly MessagesFromTelegram _fromTelegram;
@@ -24,20 +25,28 @@ public sealed class AccountBridge
     private readonly TaskCompletionSource<string?> _login = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private Task _running = Task.CompletedTask;
 
-    public AccountBridge(Account account, IMessenger messenger, ITelegramBotClient bot, TelegramConfig config, ILoggerFactory loggerFactory)
+    public AccountBridge(
+        Account account,
+        IMessenger messenger,
+        ITelegramBotClient bot,
+        TelegramConfig telegramConfig,
+        BridgeConfig bridgeConfig,
+        Action saveAccounts,
+        ILoggerFactory loggerFactory)
     {
         Account = account;
         Messenger = messenger;
         _logger = loggerFactory.CreateLogger<AccountBridge>();
         using var _ = BeginLogScope();
 
-        _client = messenger.CreateClient(account);
+        _client = messenger.CreateClient(account, saveAccounts);
+        _connectionKeeper = new ConnectionKeeper(_client, bridgeConfig.ReconnectDelaySeconds, loggerFactory.CreateLogger<ConnectionKeeper>());
 
-        var folder = Path.Combine(config.StatePath, account.Id);
+        var folder = Path.Combine(telegramConfig.StatePath, account.Id);
         var topics = new TopicStore(folder, loggerFactory.CreateLogger<TopicStore>());
         var links = new MessageLinks(folder, loggerFactory.CreateLogger<MessageLinks>());
         var group = new TelegramGroup(bot, account.GroupId);
-        var attachments = new AttachmentsToTelegram(group, _client, config.MaxUploadMegabytes, loggerFactory.CreateLogger<AttachmentsToTelegram>());
+        var attachments = new AttachmentsToTelegram(group, _client, telegramConfig.MaxUploadMegabytes, loggerFactory.CreateLogger<AttachmentsToTelegram>());
         _general = new GeneralTopic(group, loggerFactory.CreateLogger<GeneralTopic>());
         _toTelegram = new MessagesToTelegram(group, _client, attachments, topics, links, loggerFactory.CreateLogger<MessagesToTelegram>());
         _fromTelegram = new MessagesFromTelegram(group, _client, topics, links, loggerFactory.CreateLogger<MessagesFromTelegram>());
@@ -51,8 +60,8 @@ public sealed class AccountBridge
     {
         using var _ = BeginLogScope();
 
-        _client.Connected += HandleConnected;
-        _client.Disconnected += problem =>
+        _connectionKeeper.Connected += HandleConnected;
+        _connectionKeeper.Disconnected += problem =>
             _general.Post($"⚠️ Соединение с {_client.Name} потеряно: {Html.Escape(problem)}. Переподключаюсь…");
         _running = Task.WhenAll(KeepConnectedAsync(), ForwardMessagesAsync(), _general.SendPostedAsync(_stopping.Token));
     }
@@ -100,7 +109,7 @@ public sealed class AccountBridge
     {
         try
         {
-            await _client.RunAsync(_stopping.Token);
+            await _connectionKeeper.RunAsync(_stopping.Token);
         }
         catch (MessengerAuthException ex)
         {

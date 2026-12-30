@@ -3,6 +3,7 @@ using BridgeTelegramToMax.Configuration;
 using BridgeTelegramToMax.Max;
 using BridgeTelegramToMax.Messengers;
 using BridgeTelegramToMax.Telegram;
+using BridgeTelegramToMax.Vk;
 using Microsoft.Extensions.Options;
 using Telegram.Bot;
 
@@ -19,7 +20,9 @@ builder.Logging.AddSimpleConsole(options =>
 });
 
 services.AddOptions<TelegramConfig>().BindConfiguration(TelegramConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
+services.AddOptions<BridgeConfig>().BindConfiguration(BridgeConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
 services.AddOptions<MaxConfig>().BindConfiguration(MaxConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
+services.AddOptions<VkConfig>().BindConfiguration(VkConfig.SectionName).ValidateDataAnnotations().ValidateOnStart();
 
 services.AddSingleton<ITelegramBotClient>(provider =>
 {
@@ -30,6 +33,7 @@ services.AddSingleton<ITelegramBotClient>(provider =>
 
 // Мессенджеры, которые предлагает команда /start.
 services.AddSingleton<IMessenger, MaxMessenger>();
+services.AddSingleton<IMessenger, VkMessenger>();
 
 services.AddSingleton<AccountBridges>();
 services.AddSingleton<AccountSetup>();

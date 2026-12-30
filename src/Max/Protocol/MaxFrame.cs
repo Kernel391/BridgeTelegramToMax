@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text.Json;
+using BridgeTelegramToMax.Messengers;
 using K4os.Compression.LZ4;
 
 namespace BridgeTelegramToMax.Max.Protocol;
@@ -66,11 +67,11 @@ public sealed record MaxFrame(int Command, int RequestId, int Opcode, JsonElemen
     {
         try
         {
-            return Body.Deserialize<T>(MaxJson.Options) ?? throw new MaxApiException($"MAX прислал пустой ответ (opcode {Opcode})");
+            return Body.Deserialize<T>(MaxJson.Options) ?? throw new MessengerApiException($"MAX прислал пустой ответ (opcode {Opcode})");
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException)
         {
-            throw new MaxApiException($"MAX прислал непонятный ответ (opcode {Opcode}): {ex.Message}");
+            throw new MessengerApiException($"MAX прислал непонятный ответ (opcode {Opcode}): {ex.Message}");
         }
     }
 

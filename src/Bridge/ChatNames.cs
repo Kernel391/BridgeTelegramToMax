@@ -3,33 +3,25 @@ using BridgeTelegramToMax.Messengers;
 namespace BridgeTelegramToMax.Bridge;
 
 /// <summary>
-/// Узнаёт названия чатов и имена людей и запоминает их, чтобы не спрашивать мессенджер каждый раз.
+/// Узнаёт названия чатов и имена людей и запоминает их, чтобы не спрашивать мессенджер каждый раз. Если мессенджер
+/// ответил ошибкой, имени не будет, но само сообщение всё равно дойдёт.
 /// </summary>
-public sealed class ChatNames(IMessengerClient client)
+public sealed class ChatNames(IMessengerClient client, ILogger logger)
 {
-    private readonly Dictionary<long, ChatInfo> _chats = [];
-    private readonly Dictionary<long, string> _userNames = [];
+    private readonly Dictionary<long, string?> _chatTitles = [];
+    private readonly Dictionary<long, string?> _userNames = [];
 
-    public async Task<ChatInfo?> FindChatAsync(long chatId, CancellationToken cancellationToken)
-    {
-        if (!_chats.TryGetValue(chatId, out var chat))
-        {
-            chat = await client.GetChatAsync(chatId, cancellationToken);
-            if (chat is not null)
-            {
-                _chats[chatId] = chat;
-            }
-        }
+    public bool IsOwn(ChatMessage message) => message.SenderId is not null && message.SenderId == client.OwnUserId;
 
-        return chat;
-    }
+    public Task<string?> FindChatTitleAsync(long chatId, CancellationToken cancellationToken)
+        => FindAsync(_chatTitles, chatId, () => client.GetChatTitleAsync(chatId, cancellationToken));
 
     /// <summary>
     /// Возвращает имя автора сообщения, а для ваших собственных «Я».
     /// </summary>
     public async Task<string?> FindSenderAsync(ChatMessage message, CancellationToken cancellationToken)
     {
-        if (message.IsOwn)
+        if (IsOwn(message))
         {
             return "Я";
         }
@@ -39,15 +31,25 @@ public sealed class ChatNames(IMessengerClient client)
             return null;
         }
 
-        if (!_userNames.TryGetValue(userId, out var name))
+        return await FindAsync(_userNames, userId, () => client.GetUserNameAsync(userId, cancellationToken));
+    }
+
+    // Запоминаем и ответ «имени нет»: например, у личного чата MAX не бывает названия.
+    private async Task<string?> FindAsync(Dictionary<long, string?> known, long id, Func<Task<string?>> request)
+    {
+        if (known.TryGetValue(id, out var name))
         {
-            name = await client.GetUserNameAsync(userId, cancellationToken);
-            if (name is not null)
-            {
-                _userNames[userId] = name;
-            }
+            return name;
         }
 
-        return name;
+        try
+        {
+            return known[id] = await request();
+        }
+        catch (MessengerApiException ex)
+        {
+            logger.LogWarning("Не удалось узнать название или имя: {Problem}", ex.Message);
+            return null;
+        }
     }
 }

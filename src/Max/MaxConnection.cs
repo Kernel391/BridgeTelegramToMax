@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Net.WebSockets;
 using BridgeTelegramToMax.Configuration;
 using BridgeTelegramToMax.Max.Protocol;
+using BridgeTelegramToMax.Messengers;
 
 namespace BridgeTelegramToMax.Max;
 
@@ -47,7 +48,7 @@ internal sealed class MaxConnection(
     public async Task WaitUntilClosedAsync() => await await Task.WhenAny(_receiving, _pinging);
 
     /// <summary>
-    /// Отправляет запрос и ждёт ответ. Если MAX ответил ошибкой, бросает <see cref="MaxApiException"/>.
+    /// Отправляет запрос и ждёт ответ. Если MAX ответил ошибкой, бросает <see cref="MessengerApiException"/>.
     /// </summary>
     public async Task<TResponse> RequestAsync<TResponse>(int opcode, object body, CancellationToken cancellationToken)
         => (await RequestAsync(opcode, body, cancellationToken)).ReadBody<TResponse>();
@@ -150,7 +151,7 @@ internal sealed class MaxConnection(
                 waitingRequest.TrySetResult(frame);
             }
         }
-        catch (Exception ex) when (ex is FormatException or MaxApiException)
+        catch (Exception ex) when (ex is FormatException or MessengerApiException)
         {
             logger.LogWarning("Пропускаю непонятный кадр MAX ({Length} байт): {Problem}", frameBytes.Length, ex.Message);
         }
@@ -193,7 +194,7 @@ internal sealed class MaxConnection(
         var errorCode = response.ReadText("error");
         if (response.Command == MaxFrame.Error || errorCode is not null)
         {
-            throw new MaxApiException($"MAX вернул ошибку на opcode {response.Opcode}: {errorCode} {response.ReadText("message")}".TrimEnd());
+            throw new MessengerApiException($"MAX вернул ошибку на opcode {response.Opcode}: {errorCode} {response.ReadText("message")}".TrimEnd());
         }
     }
 }

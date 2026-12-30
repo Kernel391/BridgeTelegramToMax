@@ -45,11 +45,11 @@ internal sealed class MaxFiles
         try
         {
             var uploaded = await response.Content.ReadFromJsonAsync<PhotoUploadedResponse>(MaxJson.Options, cancellationToken);
-            return uploaded?.Photos?.Values.FirstOrDefault()?.Token ?? throw new MaxApiException("MAX не вернул токен загруженного фото");
+            return uploaded?.Photos?.Values.FirstOrDefault()?.Token ?? throw new MessengerApiException("MAX не вернул токен загруженного фото");
         }
         catch (JsonException ex)
         {
-            throw new MaxApiException($"MAX прислал непонятный ответ на загрузку фото: {ex.Message}");
+            throw new MessengerApiException($"MAX прислал непонятный ответ на загрузку фото: {ex.Message}");
         }
     }
 
@@ -59,7 +59,7 @@ internal sealed class MaxFiles
     public async Task<long> UploadFileAsync(MaxConnection connection, OutgoingAttachment file, CancellationToken cancellationToken)
     {
         var response = await connection.RequestAsync<FileUploadUrlResponse>(MaxOpcode.GetFileUploadUrl, new UploadUrlRequest(Count: 1), cancellationToken);
-        var upload = response.Info?.FirstOrDefault() ?? throw new MaxApiException("MAX не выдал адрес для загрузки файла");
+        var upload = response.Info?.FirstOrDefault() ?? throw new MessengerApiException("MAX не выдал адрес для загрузки файла");
 
         // Начинаем ждать до загрузки: уведомление о готовности приходит почти сразу после неё.
         var processing = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -73,7 +73,7 @@ internal sealed class MaxFiles
         }
         catch (TimeoutException)
         {
-            throw new MaxApiException($"MAX не обработал файл за {_processingTimeout.TotalSeconds} с");
+            throw new MessengerApiException($"MAX не обработал файл за {_processingTimeout.TotalSeconds} с");
         }
         finally
         {
@@ -111,7 +111,7 @@ internal sealed class MaxFiles
     {
         if (string.IsNullOrEmpty(url))
         {
-            throw new MaxApiException("MAX не выдал адрес для загрузки");
+            throw new MessengerApiException("MAX не выдал адрес для загрузки");
         }
 
         var response = await _http.PostAsync(url, content, cancellationToken);
@@ -123,7 +123,7 @@ internal sealed class MaxFiles
         using (response)
         {
             var answer = await response.Content.ReadAsStringAsync(cancellationToken);
-            throw new MaxApiException($"MAX не принял файл: {(int)response.StatusCode} {answer}");
+            throw new MessengerApiException($"MAX не принял файл: {(int)response.StatusCode} {answer}");
         }
     }
 }

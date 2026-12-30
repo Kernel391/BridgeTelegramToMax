@@ -23,7 +23,8 @@ public interface IMessenger
     /// </summary>
     IReadOnlyList<SetupQuestion> SetupQuestions { get; }
 
-    IMessengerClient CreateClient(Account account);
+    /// <param name="saveAccount">Сохраняет аккаунт. Нужно, если мессенджер сам обновляет данные для входа.</param>
+    IMessengerClient CreateClient(Account account, Action saveAccount);
 }
 
 /// <summary>

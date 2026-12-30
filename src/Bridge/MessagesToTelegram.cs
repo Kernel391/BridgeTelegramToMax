@@ -18,7 +18,10 @@ public sealed class MessagesToTelegram(
 {
     private const int MaxTopicTitleLength = 128;
 
-    private readonly ChatNames _names = new(client);
+    // Telegram показывает время пересылки. Если сообщение старше, пишем настоящее время и доставляем его без звука.
+    private static readonly TimeSpan OldMessageAge = TimeSpan.FromMinutes(10);
+
+    private readonly ChatNames _names = new(client, logger);
 
     public Task ForwardAsync(ChatMessage message, CancellationToken cancellationToken)
     {
@@ -67,21 +70,22 @@ public sealed class MessagesToTelegram(
 
     private async Task SendNewAsync(ChatMessage message, int topicId, CancellationToken cancellationToken)
     {
-        var replyTo = FindReplyTarget(message);
+        var isOld = DateTimeOffset.UtcNow - message.SentAt > OldMessageAge;
+        var options = new SendOptions(topicId, FindReplyTarget(message), IsSilent: isOld);
         try
         {
-            await SendNewAsync(message, new SendOptions(topicId, replyTo), cancellationToken);
+            await SendNewAsync(message, options, isOld, cancellationToken);
         }
         catch (ApiRequestException ex) when (ex.IsReplyTargetMissing())
         {
             // Сообщение, на которое отвечаем, удалили в Telegram. Без него ответ оформится цитатой.
-            await SendNewAsync(message, new SendOptions(topicId), cancellationToken);
+            await SendNewAsync(message, options with { ReplyTo = null }, isOld, cancellationToken);
         }
     }
 
-    private async Task SendNewAsync(ChatMessage message, SendOptions options, CancellationToken cancellationToken)
+    private async Task SendNewAsync(ChatMessage message, SendOptions options, bool showTime, CancellationToken cancellationToken)
     {
-        var text = await MessageText.CreateAsync(message, _names, isTelegramReply: options.ReplyTo is not null, cancellationToken);
+        var text = await MessageText.CreateAsync(message, _names, isTelegramReply: options.ReplyTo is not null, showTime, cancellationToken);
         var attachments = FindAttachments(message);
 
         // Короткий текст становится подписью первого вложения, остальной идёт отдельными сообщениями перед вложениями.
@@ -108,18 +112,20 @@ public sealed class MessagesToTelegram(
     // У пересланного сообщения могут быть свои вложения.
     private static List<ChatAttachment> FindAttachments(ChatMessage message)
     {
-        var forwarded = message.Quote is { Kind: ChatQuoteKind.Forward } quote ? quote.Message.Attachments : [];
+        var forwarded = message.Quotes.Where(quote => quote.Kind == ChatQuoteKind.Forward).SelectMany(quote => quote.Message.Attachments);
         return message.Attachments.Concat(forwarded).Where(AttachmentsToTelegram.CanSend).ToList();
     }
 
     private int? FindReplyTarget(ChatMessage message)
-        => message.Quote is { Kind: ChatQuoteKind.Reply } quote ? links.FindTelegramMessage(message.ChatId, quote.Message.Id) : null;
+        => message.Quotes.FirstOrDefault(quote => quote.Kind == ChatQuoteKind.Reply) is { } reply
+            ? links.FindTelegramMessage(message.ChatId, reply.Message.Id)
+            : null;
 
     // ---------- Правка и удаление ----------
 
     private async Task ForwardEditAsync(ChatMessage message, int topicId, CancellationToken cancellationToken)
     {
-        var text = await MessageText.CreateAsync(message, _names, isTelegramReply: FindReplyTarget(message) is not null, cancellationToken);
+        var text = await MessageText.CreateAsync(message, _names, isTelegramReply: FindReplyTarget(message) is not null, showTime: false, cancellationToken);
         var newText = text.Parts.FirstOrDefault() ?? "";
 
         if (links.FindTelegramMessage(message.ChatId, message.Id) is { } telegramMessageId)
@@ -193,10 +199,10 @@ public sealed class MessagesToTelegram(
     // Личный чат называется именем собеседника. Возвращает null, если название пока неизвестно.
     private async Task<string?> FindTopicTitleAsync(ChatMessage message, CancellationToken cancellationToken)
     {
-        var chat = await _names.FindChatAsync(message.ChatId, cancellationToken);
+        var chatTitle = await _names.FindChatTitleAsync(message.ChatId, cancellationToken);
         var sender = await _names.FindSenderAsync(message, cancellationToken);
-        var title = !string.IsNullOrWhiteSpace(chat?.Title) ? chat.Title
-            : message.IsOwn || string.IsNullOrWhiteSpace(sender) ? null
+        var title = !string.IsNullOrWhiteSpace(chatTitle) ? chatTitle
+            : _names.IsOwn(message) || string.IsNullOrWhiteSpace(sender) ? null
             : sender;
         return title?.Length > MaxTopicTitleLength ? title[..(MaxTopicTitleLength - 1)] + "…" : title;
     }

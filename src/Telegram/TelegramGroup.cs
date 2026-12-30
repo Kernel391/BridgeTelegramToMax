@@ -12,8 +12,6 @@ namespace BridgeTelegramToMax.Telegram;
 /// </summary>
 public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
 {
-    private const int MaxAttempts = 4;
-
     // Больше Telegram ботам не отдаёт.
     private const int MaxDownloadMegabytes = 20;
 
@@ -38,6 +36,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 ParseMode.Html,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -88,6 +87,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 ParseMode.Html,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -105,6 +105,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 supportsStreaming: true,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -121,6 +122,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 length: video.Width,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -135,6 +137,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 duration: Seconds(voice.Duration),
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -149,6 +152,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 duration: Seconds(audio.Duration),
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -162,6 +166,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 ParseMode.Html,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -177,6 +182,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                 vcard: vcard,
                 replyParameters: options.Reply,
                 messageThreadId: options.TopicId,
+                disableNotification: options.IsSilent,
                 cancellationToken: cancellationToken),
             cancellationToken);
 
@@ -201,6 +207,7 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
                         album.Cast<IAlbumInputMedia>(),
                         replyParameters: options.Reply,
                         messageThreadId: options.TopicId,
+                        disableNotification: options.IsSilent,
                         cancellationToken: cancellationToken);
                 }
                 finally
@@ -261,13 +268,13 @@ public sealed class TelegramGroup(ITelegramBotClient bot, long groupId)
 
     private static async Task<T> RepeatIfBusyAsync<T>(Func<Task<T>> request, CancellationToken cancellationToken)
     {
-        for (var attempt = 1; ; attempt++)
+        while (true)
         {
             try
             {
                 return await request();
             }
-            catch (ApiRequestException ex) when (ex.Parameters?.RetryAfter is not null && attempt < MaxAttempts)
+            catch (ApiRequestException ex) when (ex.Parameters?.RetryAfter is not null)
             {
                 await Task.Delay(TimeSpan.FromSeconds(ex.Parameters.RetryAfter.Value + 1), cancellationToken);
             }

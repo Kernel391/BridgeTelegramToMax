@@ -13,25 +13,21 @@ public interface IMessengerClient
     string Name { get; }
 
     /// <summary>
+    /// ID владельца аккаунта. Известен после входа.
+    /// </summary>
+    long? OwnUserId { get; }
+
+    /// <summary>
     /// Все сообщения аккаунта: новые, исправленные и удалённые, в том числе ваши собственные.
     /// </summary>
     ChannelReader<ChatMessage> Messages { get; }
 
     /// <summary>
-    /// Вход выполнен (в том числе после обрыва связи).
+    /// Входит в аккаунт, вызывает <paramref name="reportConnected"/> и работает, пока связь не оборвётся. Снова
+    /// подключаться не нужно, это сделает мост. Если мессенджер не принял данные для входа, бросает
+    /// <see cref="MessengerAuthException"/>.
     /// </summary>
-    event Action? Connected;
-
-    /// <summary>
-    /// Связь оборвалась. Параметр: причина.
-    /// </summary>
-    event Action<string>? Disconnected;
-
-    /// <summary>
-    /// Держит связь и восстанавливает её после обрывов, пока не отменён токен. Если мессенджер не принял данные для
-    /// входа, бросает <see cref="MessengerAuthException"/>.
-    /// </summary>
-    Task RunAsync(CancellationToken cancellationToken);
+    Task StayConnectedAsync(Action reportConnected, CancellationToken cancellationToken);
 
     /// <summary>
     /// Отправляет одно сообщение и возвращает его ID.
@@ -44,9 +40,9 @@ public interface IMessengerClient
         CancellationToken cancellationToken);
 
     /// <summary>
-    /// Возвращает чат или null, если такого нет.
+    /// Возвращает название чата или null, если его нет.
     /// </summary>
-    Task<ChatInfo?> GetChatAsync(long chatId, CancellationToken cancellationToken);
+    Task<string?> GetChatTitleAsync(long chatId, CancellationToken cancellationToken);
 
     /// <summary>
     /// Возвращает имя пользователя или null, если такого нет.

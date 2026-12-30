@@ -8,7 +8,7 @@ public sealed record ChatAttachment
     public required ChatAttachmentKind Kind { get; init; }
 
     /// <summary>
-    /// Имя файла или контакта.
+    /// Имя файла или контакта, а у <see cref="ChatAttachmentKind.NameOnly"/> то, что показать вместо вложения.
     /// </summary>
     public string? Name { get; init; }
 
@@ -23,6 +23,11 @@ public sealed record ChatAttachment
     public string? Phone { get; init; }
 
     public string? Vcard { get; init; }
+
+    /// <summary>
+    /// Страница, на которой вложение можно посмотреть в самом мессенджере.
+    /// </summary>
+    public string? WebPage { get; init; }
 
     /// <summary>
     /// Узнаёт ссылку на файл. Это функция, потому что некоторые ссылки мессенджер выдаёт только по запросу.
@@ -40,7 +45,7 @@ public sealed record ChatAttachment
         ChatAttachmentKind.Voice => "Голосовое",
         ChatAttachmentKind.File => $"Файл {Name}".TrimEnd(),
         ChatAttachmentKind.Contact => $"Контакт {Name}".TrimEnd(),
-        ChatAttachmentKind.Sticker => "Стикер",
+        ChatAttachmentKind.NameOnly => Name,
         _ => null,
     };
 }
@@ -53,7 +58,11 @@ public enum ChatAttachmentKind
     Voice,
     File,
     Contact,
-    Sticker,
+
+    /// <summary>
+    /// То, что нельзя переслать: стикер, запись, опрос. В Telegram приходит название и, если есть, ссылка.
+    /// </summary>
+    NameOnly,
 
     /// <summary>
     /// То, что в Telegram не нужно: кнопки, превью ссылок.
