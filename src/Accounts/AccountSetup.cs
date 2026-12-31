@@ -147,6 +147,11 @@ public sealed class AccountSetup(ITelegramBotClient bot, AccountBridges bridges,
             return "Команду нужно выполнять в группе с включёнными темами (Topics).";
         }
 
+        if (command.SenderChat is not null)
+        {
+            return "На время настройки отключите анонимность: бот должен видеть, кто её проводит.";
+        }
+
         var group = await bot.GetChat(command.Chat, cancellationToken);
         if (!group.IsForum)
         {

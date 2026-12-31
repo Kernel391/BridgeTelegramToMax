@@ -8,7 +8,7 @@ public sealed record ChatAttachment
     public required ChatAttachmentKind Kind { get; init; }
 
     /// <summary>
-    /// Имя файла или контакта, а у <see cref="ChatAttachmentKind.NameOnly"/> то, что показать вместо вложения.
+    /// Имя файла или контакта, у фото необязательное название («Стикер»), а у <see cref="ChatAttachmentKind.NameOnly"/> то, что показать вместо вложения.
     /// </summary>
     public string? Name { get; init; }
 
@@ -39,7 +39,7 @@ public sealed record ChatAttachment
     /// </summary>
     public string? Label => Kind switch
     {
-        ChatAttachmentKind.Photo => "Фото",
+        ChatAttachmentKind.Photo => Name ?? "Фото",
         ChatAttachmentKind.Video => "Видео",
         ChatAttachmentKind.RoundVideo => "Кружок",
         ChatAttachmentKind.Voice => "Голосовое",

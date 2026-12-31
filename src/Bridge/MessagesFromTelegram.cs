@@ -27,6 +27,7 @@ public sealed class MessagesFromTelegram(
     {
         if (topics.FindChat(message.MessageThreadId!.Value) is not { } chatId)
         {
+            logger.LogInformation("Тема {TopicId} не связана ни с одним чатом, сообщение не отправлено", message.MessageThreadId);
             return;
         }
 

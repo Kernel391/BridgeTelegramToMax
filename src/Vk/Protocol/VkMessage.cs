@@ -83,6 +83,8 @@ internal sealed record VkAttachment
     public VkPost? Wall { get; init; }
 
     public VkLink? Link { get; init; }
+
+    public VkSticker? Sticker { get; init; }
 }
 
 internal sealed record VkPhoto(List<VkPhotoSize>? Sizes, VkPhotoSize? OrigPhoto);
@@ -113,3 +115,7 @@ internal sealed record VkSong(string? Artist, string? Title);
 internal sealed record VkPost(long Id, long? OwnerId, long? ToId, long? FromId);
 
 internal sealed record VkLink(string? Url, string? Title);
+
+/// <param name="Images">Картинка с прозрачным фоном в разных размерах.</param>
+/// <param name="ImagesWithBackground">То же с обычным фоном.</param>
+internal sealed record VkSticker(List<VkPhotoSize>? Images, List<VkPhotoSize>? ImagesWithBackground);

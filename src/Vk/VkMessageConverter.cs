@@ -83,7 +83,8 @@ internal sealed partial class VkMessageConverter(VkClient client, string siteUrl
         { Link: { Url: { } url } } when messageText.Contains(url) => new ChatAttachment { Kind = ChatAttachmentKind.Other },
         { Link: { Url: { } url } link } => NameOnly(string.IsNullOrWhiteSpace(link.Title) ? url : link.Title, url),
 
-        { Type: "sticker" } => NameOnly("Стикер"),
+        // Берём картинку с фоном: фотография в Telegram прозрачной не бывает.
+        { Sticker: { } sticker } => File(ChatAttachmentKind.Photo, (FindLargest(sticker.ImagesWithBackground) ?? FindLargest(sticker.Images))?.Url) with { Name = "Стикер" },
         _ => NameOnly(AttachmentNames.GetValueOrDefault(attachment.Type, "Вложение, которое видно только в ВК")),
     };
 
@@ -102,7 +103,9 @@ internal sealed partial class VkMessageConverter(VkClient client, string siteUrl
     };
 
     private static VkPhotoSize? FindLargest(VkPhoto photo)
-        => photo.OrigPhoto?.Url is not null ? photo.OrigPhoto : photo.Sizes?.MaxBy(size => size.Width * size.Height);
+        => photo.OrigPhoto?.Url is not null ? photo.OrigPhoto : FindLargest(photo.Sizes);
+
+    private static VkPhotoSize? FindLargest(List<VkPhotoSize>? sizes) => sizes?.MaxBy(size => size.Width * size.Height);
 
     // В названии документа расширения может не быть, хотя ВК его знает.
     private static string FileNameOf(VkDocument document)

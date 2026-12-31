@@ -52,7 +52,7 @@ public sealed class TelegramBot(ITelegramBotClient bot, AccountBridges bridges, 
             return;
         }
 
-        if (update.Message is not { From.IsBot: false } message)
+        if (update.Message is not { } message || !IsFromPerson(message))
         {
             return;
         }
@@ -71,6 +71,11 @@ public sealed class TelegramBot(ITelegramBotClient bot, AccountBridges bridges, 
             await bridge.SendToMessengerAsync(message, cancellationToken);
         }
     }
+
+    // Анонимного администратора и того, кто пишет от имени канала, Telegram выдаёт за служебного бота. Узнать их можно по
+    // SenderChat: там группа или канал, от имени которых написано сообщение.
+    private static bool IsFromPerson(Message message)
+        => message.From is { IsBot: false } || (message.SenderChat is not null && !message.IsAutomaticForward);
 
     private bool IsStartCommand(string? text)
     {
